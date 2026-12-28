@@ -44,9 +44,10 @@ One folder per walk, holding the photos and a `measurements.csv` with one row pe
 | `is_curb_line` | test data only: `yes` for the photo taken at the curb line, otherwise `no` |
 
 - `is_curb_line` is the only ground truth. It is used for scoring, never for estimating, and real input can leave it out.
-  A walk passes if `CAUTION` comes on in any photo before the marked one. With no `yes`, the walk is not scored.
-- The score does not check the distances. Each result also says how far before the line `CAUTION` came on, because an
-  alert that is always on would pass too.
+  A walk passes if `CAUTION` or `VIEW BLOCKED` comes on in any photo before the marked one. With no `yes`, the walk is
+  not scored.
+- The score does not check the distances. Each result also names the first warning and how far before the line it came on,
+  because an alert that is always on would pass too.
 - Photos are processed in order of `distance_from_first_m`. In corners C to F, photo 1 was taken nearest the curb.
 - `photo`, `taken_at` and `roll_deg` are recorded but not used by the estimate.
 

@@ -5,7 +5,7 @@
     python estimate.py --pedestrians         # for walks with people in the way
 
 A walk is a folder with photos and a measurements.csv (see README.md). If a photo is marked is_curb_line = yes,
-the walk is also scored: it passes if CAUTION comes on in a photo before that one. The mark is never used to make an
+the walk is also scored: it passes if CAUTION or VIEW BLOCKED comes on in a photo before that one. The mark is never used to make an
 estimate.
 """
 import argparse
@@ -21,6 +21,7 @@ from tracker import EdgeTracker, alert
 
 HERE = Path(__file__).parent
 FOCAL_35MM = 26        # main phone camera, 35 mm equivalent; the photos do not record it
+WARNINGS = ("CAUTION", "VIEW BLOCKED")       # labels that count when a walk is scored
 NEEDED = ("file", "camera_height", "pitch_deg", "distance_m", "distance_from_first_m")
 
 
@@ -43,9 +44,9 @@ def curb_line(rows):
     return marked[0] if marked else None
 
 
-def first_caution(alerts, line):
-    """Index of the first photo with CAUTION before the curb-line photo, or None. CAUTION at the line is too late."""
-    return next((i for i, a in enumerate(alerts[:line]) if a == "CAUTION"), None)
+def first_warning(alerts, line):
+    """Index of the first photo with a warning before the curb-line photo, or None. A warning at the line is too late."""
+    return next((i for i, a in enumerate(alerts[:line]) if a in WARNINGS), None)
 
 
 def load_net(device):
@@ -113,16 +114,16 @@ def main():
         if not line:                    # no mark, or the walk starts at the line and there is nothing before it
             unscored.append(folder.name)
             continue
-        k = first_caution(alerts, line)
+        k = first_warning(alerts, line)
         if k is None:
             failed.append(folder.name)
-            print("  FAIL: no CAUTION before the curb line")
+            print("  FAIL: no warning before the curb line")
         else:
             passed.append(folder.name)
             ahead = float(rows[line]["distance_from_first_m"]) - float(rows[k]["distance_from_first_m"])
-            print(f"  PASS: CAUTION came on {ahead:.2f} m before the curb line")
+            print(f"  PASS: {alerts[k]} came on {ahead:.2f} m before the curb line")
     if passed or failed:
-        print(f"\nCAUTION before the curb line: {len(passed)} of {len(passed) + len(failed)} walks"
+        print(f"\nWarning before the curb line: {len(passed)} of {len(passed) + len(failed)} walks"
               + (f". Failed: {', '.join(failed)}" if failed else ""))
     if unscored:
         print(f"\nNot scored (no photo before one marked is_curb_line = yes): {', '.join(unscored)}")
