@@ -14,6 +14,8 @@ uv run python test_tracker.py              # logic checks
 Uses an NVIDIA GPU if there is one, otherwise the CPU.
 
 ## Input
+The test photos are not in this repository. Put a walk's photos next to its `measurements.csv` before running.
+
 One folder per walk, holding the photos and a `measurements.csv` with one row per photo:
 
 | Column | Meaning |
@@ -36,6 +38,20 @@ One folder per walk, holding the photos and a `measurements.csv` with one row pe
 1. A small network (`model.py`, weights in `weights/best.pt`) labels each pixel's surface and marks the street edge.
 2. Camera height and tilt turn the edge's position in the image into a distance along the ground.
 3. `tracker.py` remembers the edge and subtracts the distance walked, because the edge drops out of view about 2 m away.
+
+## Dataset generators
+Scripts in `sim/` render labelled street scenes with Blender. Run them from the project folder:
+```
+uv sync --group sim
+uv run --group sim python sim/fetch_assets.py                                         # once, about 1 GB
+uv run --group sim python sim/generate_v2.py --out data/sim_v2/train --start 20000 --count 40
+uv run --group sim python sim/check.py data/sim_v2/train                              # validate labels
+uv run --group sim python sim/preview.py data/sim_v2/train preview.png 12             # look at samples
+```
+Each scene is fixed by its seed, so train, validation and test sets must not share seeds. The current weights were
+trained on `generate_v2.py` scenes: train 20000-20199, validation 20200-20224, test 20225-20249.
+`generate.py` is the simpler first version, and `generate_v2.py` imports from it. Textures and skies are CC0, from
+polyhaven.com. The training script is not included.
 
 ## Limits
 - The ground is assumed level, so distances read short on a downhill approach, mostly beyond 8 m.

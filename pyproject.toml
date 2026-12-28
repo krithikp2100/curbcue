@@ -13,3 +13,6 @@ torchvision = { index = "pytorch" }
 name = "pytorch"
 url = "https://download.pytorch.org/whl/cu132"
 explicit = true
+
+[dependency-groups]
+sim = ["bpy==5.3.1"]          # Blender, only for the dataset generators
