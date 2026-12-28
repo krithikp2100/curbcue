@@ -2,6 +2,7 @@
 
     python estimate.py                       # every walk in data/
     python estimate.py data/corner_G         # one walk
+    python estimate.py --pedestrians         # for walks with people in the way
 
 A walk is a folder with photos and a measurements.csv (see README.md). If a photo is marked is_curb_line = yes,
 the estimates are also scored against it. The mark is never used to make an estimate.
@@ -42,8 +43,15 @@ def true_distances(rows):
     return [marked[0] - a for a in at] if marked else None
 
 
-def estimate_walk(net, device, folder, rows):
-    trk, out = EdgeTracker(float(rows[0]["camera_height"])), []
+def estimate_walk(net, device, folder, rows, find_people=None):
+    """find_people: a pedestrians.PeopleFinder, to use the pedestrian-aware estimator instead of the clear-view tracker."""
+    height = float(rows[0]["camera_height"])
+    if find_people:
+        from pedestrians import PedestrianTracker
+        trk = PedestrianTracker(height)
+    else:
+        trk = EdgeTracker(height)
+    out = []
     for i, r in enumerate(rows):
         im = ImageOps.exif_transpose(Image.open(folder / r["file"])).convert("RGB")
         # 43.27 mm is the diagonal of a 35 mm frame; the photo is then scaled and centre-cropped to W x H
@@ -51,18 +59,29 @@ def estimate_walk(net, device, folder, rows):
         x = torch.from_numpy(np.array(ImageOps.fit(im, (W, H), Image.LANCZOS))).permute(2, 0, 1)
         with torch.no_grad():
             surface, edge = (p.argmax(1)[0].cpu().numpy() for p in net(x[None].to(device).float() / 255))
-        state, dist, blind = read_ahead(surface, edge, float(r["camera_height"]), -float(r["pitch_deg"]), focal)
-        out.append(trk.update(float(r["distance_m"]) if i else 0., state, dist, blind))
+        moved, pose = float(r["distance_m"]) if i else 0., (float(r["camera_height"]), -float(r["pitch_deg"]), focal)
+        if find_people:
+            people = find_people(ImageOps.fit(im, find_people.SIZE, Image.LANCZOS))
+            out.append(trk.update(moved, surface, people, *pose))
+        else:
+            out.append(trk.update(moved, *read_ahead(surface, edge, *pose)))
     return out
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("walks", nargs="*", type=Path, help="walk folders (default: every walk in data/)")
-    walks = ap.parse_args().walks or sorted(p.parent for p in (HERE / "data").glob("*/measurements.csv"))
+    ap.add_argument("--pedestrians", action="store_true", help="use the pedestrian-aware estimator (slower)")
+    args = ap.parse_args()
+    walks = args.walks or sorted(p.parent for p in (HERE / "data").glob("*/measurements.csv"))
     device = "cuda" if torch.cuda.is_available() else "cpu"
     net = Net().to(device).eval()
     net.load_state_dict(torch.load(HERE / "weights/best.pt", map_location=device)["model"])
+
+    find_people = None
+    if args.pedestrians:
+        from pedestrians import PeopleFinder
+        find_people = PeopleFinder(device)
 
     errors, unmarked = [], []
     for folder in walks:
@@ -70,11 +89,11 @@ def main():
         truth = true_distances(rows)
         if truth is None:
             unmarked.append(folder.name)
-        print(f"\n{folder.name}\n  {'photo':14s} {'estimate':>9s} {'+-':>5s}  {'source':10s} {'alert':5s}" + ("   true  error" if truth else ""))
-        for i, (r, o) in enumerate(zip(rows, estimate_walk(net, device, folder, rows))):
+        print(f"\n{folder.name}\n  {'photo':14s} {'estimate':>9s} {'+-':>5s}  {'source':10s} {'alert':12s}" + ("   true  error" if truth else ""))
+        for i, (r, o) in enumerate(zip(rows, estimate_walk(net, device, folder, rows, find_people))):
             known = o.distance is not None
             line = f"  {r['file']:14s} " + (f"{o.distance:7.2f} m {o.sigma:5.2f}" if known else f"{'-':>9s} {'-':>5s}")
-            line += f"  {o.source or '-':10s} {'STOP' if o.stop else '':5s}"
+            line += f"  {o.source or '-':10s} {'STOP' if o.stop else 'VIEW BLOCKED' if o.blocked else '':12s}"
             if truth:
                 line += f" {truth[i]:6.2f}" + (f" {o.distance - truth[i]:+6.2f}" if known else "      -")
                 if known:

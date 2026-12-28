@@ -15,8 +15,9 @@ class Reading:
     state: str                 # none | ahead | at_edge | passed
     distance: float | None     # metres to the edge; None if unknown; negative once past it
     sigma: float | None        # expected error (1 standard deviation), metres
-    source: str | None         # seen | remembered
+    source: str | None         # seen | remembered | beside (seen only to the side of the path; pedestrians.py)
     stop: bool                 # tell the person they have reached the edge
+    blocked: bool = False      # view blocked, the edge may be near (pedestrians.py only)
 
 
 class EdgeTracker:

@@ -9,7 +9,9 @@ This is a research prototype: do not rely on it for safety.
 uv sync
 uv run python estimate.py                  # every walk in data/
 uv run python estimate.py data/corner_G    # one walk
+uv run python estimate.py --pedestrians    # for walks with people in the way
 uv run python test_tracker.py              # logic checks
+uv run python test_pedestrians.py
 ```
 Uses an NVIDIA GPU if there is one, otherwise the CPU.
 
@@ -39,6 +41,15 @@ One folder per walk, holding the photos and a `measurements.csv` with one row pe
 2. Camera height and tilt turn the edge's position in the image into a distance along the ground.
 3. `tracker.py` remembers the edge and subtracts the distance walked, because the edge drops out of view about 2 m away.
 
+## People in the way
+`--pedestrians` switches to a second estimator (`pedestrians.py`). It detects people, ignores edges touching them, and
+keeps the curb as a line on the ground that moves closer as the walker does. It prints `VIEW BLOCKED` when the curb may
+be near but cannot be located. You choose the estimator; nothing switches between them automatically.
+- The first run downloads two pretrained detectors, about 430 MB. They are too heavy for a phone.
+- It was tested with rendered people added to photos, not with real people at the curb. Dense crowds are unsolved.
+- After far sightings that disagree, it can hold on to a wrong line and give STOP too early. This happens in corner_G,
+  about 4 m from where the walk ends, and depends on differences of 1-2 cm in the recorded movement.
+
 ## Dataset generators
 Scripts in `sim/` render labelled street scenes with Blender. Run them from the project folder:
 ```
@@ -56,4 +67,4 @@ polyhaven.com. The training script is not included.
 ## Limits
 - The ground is assumed level, so distances read short on a downhill approach, mostly beyond 8 m.
 - The focal length is assumed to be 26 mm (35 mm equivalent). Change `FOCAL_35MM` in `estimate.py` for another camera.
-- Pedestrians blocking the view are not handled.
+- The default estimator does not handle people blocking the view; see `--pedestrians`.
