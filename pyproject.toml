@@ -1,0 +1,15 @@
+[project]
+name = "curbcue"
+version = "0.1.0"
+description = "Estimates the distance to the curb from photos taken while walking towards it"
+requires-python = "==3.13.*"
+dependencies = ["numpy", "pillow", "torch==2.16.0", "torchvision"]
+
+[tool.uv.sources]
+torch = { index = "pytorch" }
+torchvision = { index = "pytorch" }
+
+[[tool.uv.index]]
+name = "pytorch"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
