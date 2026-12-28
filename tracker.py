@@ -20,6 +20,21 @@ class Reading:
     blocked: bool = False      # view blocked, the edge may be near (pedestrians.py only)
 
 
+CAUTION_M, APPROACHING_M = 3., 8.
+
+
+def alert(r, seen_before):
+    """The label for one Reading. seen_before: a distance was given for this or an earlier photo of the walk."""
+    d = r.distance
+    if r.stop or (d is not None and d <= CAUTION_M):      # r.stop also covers road at the feet with no known distance
+        return "CAUTION"
+    if r.blocked:                                         # the curb may be near, and any distance is unreliable
+        return "VIEW BLOCKED"
+    if not seen_before:
+        return "NOT SURE"
+    return "APPROACHING" if d is not None and d <= APPROACHING_M else ""
+
+
 class EdgeTracker:
     def __init__(self, camera_height, tilt_err_deg=.8, base_err=.08, drift=.02, stop_m=1.2, keep=60, memory_m=3.5):
         self.h, self.tilt, self.base = camera_height, math.radians(tilt_err_deg), base_err

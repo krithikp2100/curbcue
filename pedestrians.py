@@ -203,7 +203,7 @@ class PedestrianTracker:
             self.near_votes = 0
         if stop:
             self.stopped_at = self.travel
-        stop = self.stopped_at is not None and self.travel - self.stopped_at < 3      # STOP stays on for 3 m
+        stop = self.stopped_at is not None and self.travel - self.stopped_at < 3      # the stop signal stays on for 3 m
         sure = d is not None and self.direct and sg < .5
         if block is not None and block < self.block_m and not sure:
             self.blocked_at = self.travel

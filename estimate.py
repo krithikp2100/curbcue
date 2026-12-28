@@ -16,7 +16,7 @@ import torch
 from PIL import Image, ImageOps
 
 from model import H, W, Net, read_ahead
-from tracker import EdgeTracker
+from tracker import EdgeTracker, alert
 
 HERE = Path(__file__).parent
 FOCAL_35MM = 26        # main phone camera, 35 mm equivalent; the photos do not record it
@@ -100,10 +100,12 @@ def main():
         if truth is None:
             unmarked.append(folder.name)
         print(f"\n{folder.name}\n  {'photo':14s} {'estimate':>9s} {'+-':>5s}  {'source':10s} {'alert':12s}" + ("   true  error" if truth else ""))
+        seen = False
         for i, (r, o) in enumerate(zip(rows, estimate_walk(net, device, folder, rows, find_people))):
             known = o.distance is not None
+            seen = seen or known
             line = f"  {r['file']:14s} " + (f"{o.distance:7.2f} m {o.sigma:5.2f}" if known else f"{'-':>9s} {'-':>5s}")
-            line += f"  {o.source or '-':10s} {'STOP' if o.stop else 'VIEW BLOCKED' if o.blocked else '':12s}"
+            line += f"  {o.source or '-':10s} {alert(o, seen):12s}"
             if truth:
                 line += f" {truth[i]:6.2f}" + (f" {o.distance - truth[i]:+6.2f}" if known else "      -")
                 if known:

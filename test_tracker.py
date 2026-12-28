@@ -1,7 +1,7 @@
 """Logic checks for EdgeTracker.  python test_tracker.py"""
 import numpy as np
 
-from tracker import EdgeTracker
+from tracker import EdgeTracker, Reading, alert
 
 BLIND = 1.8
 
@@ -50,3 +50,13 @@ print("ok  3% motion-tracking drift stays under 10 cm")
 o = walk(8, -2.5, see=lambda d, i: ("ahead", d) if d > BLIND else ("ahead", d + 9))
 assert o[-1][1].distance > 4
 print("ok  after stepping into the street, picks up the next edge")
+
+
+def label(d, stop=False, blocked=False, seen=True): return alert(Reading("", d, .1, "", stop, blocked), seen)
+
+
+assert [label(d) for d in (8.1, 8., 3.1, 3., 0., -1.)] == ["", "APPROACHING", "APPROACHING", "CAUTION", "CAUTION", "CAUTION"]
+assert label(None, seen=False) == "NOT SURE" and label(None) == ""
+assert label(None, stop=True, seen=False) == "CAUTION"        # road at the feet
+assert label(None, blocked=True, seen=False) == label(5., blocked=True) == "VIEW BLOCKED" and label(2., blocked=True) == "CAUTION"
+print("ok  alert labels")

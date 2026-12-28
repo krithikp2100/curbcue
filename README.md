@@ -1,6 +1,6 @@
 # CurbCue
 
-Estimates the distance to the curb from photos taken while walking towards it, and signals STOP on reaching it.
+Estimates the distance to the curb from photos taken while walking towards it, and warns as it gets close.
 It finds the street edge, with or without a crosswalk. It does not detect crosswalks or traffic.
 This is a research prototype: do not rely on it for safety.
 
@@ -14,6 +14,17 @@ uv run python test_tracker.py              # logic checks
 uv run python test_pedestrians.py
 ```
 Uses an NVIDIA GPU if there is one, otherwise the CPU.
+
+## Alerts
+| Label | When |
+|---|---|
+| `APPROACHING` | the curb is more than 3 m and up to 8 m away |
+| `CAUTION` | the curb is within 3 m or already passed, or there is road at the walker's feet |
+| `NOT SURE` | the curb has not been seen yet on this walk |
+| `VIEW BLOCKED` | with `--pedestrians`: people hide the path and the curb may be near |
+
+There is no label beyond 8 m, or when a curb seen earlier is lost from view while still far away.
+There is no separate signal for reaching the curb. The limits are set at the top of the alert code in `tracker.py`.
 
 ## Input
 The test photos are not in this repository. Put a walk's photos next to its `measurements.csv` before running.
@@ -47,8 +58,8 @@ keeps the curb as a line on the ground that moves closer as the walker does. It 
 be near but cannot be located. You choose the estimator; nothing switches between them automatically.
 - The first run downloads two pretrained detectors, about 430 MB. They are too heavy for a phone.
 - It was tested with rendered people added to photos, not with real people at the curb. Dense crowds are unsolved.
-- After far sightings that disagree, it can hold on to a wrong line and give STOP too early. This happens in corner_G,
-  about 4 m from where the walk ends, and depends on differences of 1-2 cm in the recorded movement.
+- After far sightings that disagree, it can hold on to a wrong line and read several metres short. This happens in corner_G,
+  from about 7 m before the end of the walk, and depends on differences of 1-2 cm in the recorded movement.
 
 ### Test photos with people
 `sim/add_people.py` renders 3D figures standing at the curb into a walk's photos: one person, a group of 5 and a crowd
