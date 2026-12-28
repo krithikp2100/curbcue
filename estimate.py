@@ -5,7 +5,8 @@
     python estimate.py --pedestrians         # for walks with people in the way
 
 A walk is a folder with photos and a measurements.csv (see README.md). If a photo is marked is_curb_line = yes,
-the estimates are also scored against it. The mark is never used to make an estimate.
+the walk is also scored: it passes if CAUTION comes on in a photo before that one. The mark is never used to make an
+estimate.
 """
 import argparse
 import csv
@@ -34,13 +35,17 @@ def load_walk(folder):
     return sorted(rows, key=lambda r: float(r["distance_from_first_m"]))
 
 
-def true_distances(rows):
-    """Distance from each photo to the one marked is_curb_line = yes, or None if no photo is marked."""
-    at = [float(r["distance_from_first_m"]) for r in rows]
-    marked = [a for a, r in zip(at, rows) if (r.get("is_curb_line") or "").strip().lower() == "yes"]
+def curb_line(rows):
+    """Index of the photo marked is_curb_line = yes, or None if no photo is marked."""
+    marked = [i for i, r in enumerate(rows) if (r.get("is_curb_line") or "").strip().lower() == "yes"]
     if len(marked) > 1:
         raise SystemExit("Only one photo per walk can be marked is_curb_line = yes")
-    return [marked[0] - a for a in at] if marked else None
+    return marked[0] if marked else None
+
+
+def first_caution(alerts, line):
+    """Index of the first photo with CAUTION before the curb-line photo, or None. CAUTION at the line is too late."""
+    return next((i for i, a in enumerate(alerts[:line]) if a == "CAUTION"), None)
 
 
 def load_net(device):
@@ -93,28 +98,34 @@ def main():
         from pedestrians import PeopleFinder
         find_people = PeopleFinder(device)
 
-    errors, unmarked = [], []
+    passed, failed, unscored = [], [], []
     for folder in walks:
         rows = load_walk(folder)
-        truth = true_distances(rows)
-        if truth is None:
-            unmarked.append(folder.name)
-        print(f"\n{folder.name}\n  {'photo':14s} {'estimate':>9s} {'+-':>5s}  {'source':10s} {'alert':12s}" + ("   true  error" if truth else ""))
-        seen = False
+        line = curb_line(rows)
+        print(f"\n{folder.name}\n  {'photo':14s} {'estimate':>9s} {'+-':>5s}  {'source':10s} alert")
+        seen, alerts = False, []
         for i, (r, o) in enumerate(zip(rows, estimate_walk(net, device, folder, rows, find_people))):
             known = o.distance is not None
             seen = seen or known
-            line = f"  {r['file']:14s} " + (f"{o.distance:7.2f} m {o.sigma:5.2f}" if known else f"{'-':>9s} {'-':>5s}")
-            line += f"  {o.source or '-':10s} {alert(o, seen):12s}"
-            if truth:
-                line += f" {truth[i]:6.2f}" + (f" {o.distance - truth[i]:+6.2f}" if known else "      -")
-                if known:
-                    errors.append(abs(o.distance - truth[i]))
-            print(line)
-    if errors:
-        print(f"\nScored {len(errors)} estimates: median error {np.median(errors):.2f} m, worst {max(errors):.2f} m")
-    if unmarked:
-        print(f"\nNot scored (no photo marked is_curb_line = yes): {', '.join(unmarked)}")
+            alerts.append(alert(o, seen))
+            text = f"  {r['file']:14s} " + (f"{o.distance:7.2f} m {o.sigma:5.2f}" if known else f"{'-':>9s} {'-':>5s}")
+            print(text + f"  {o.source or '-':10s} {alerts[-1]:12s}" + ("  <- curb line" if i == line else ""))
+        if not line:                    # no mark, or the walk starts at the line and there is nothing before it
+            unscored.append(folder.name)
+            continue
+        k = first_caution(alerts, line)
+        if k is None:
+            failed.append(folder.name)
+            print("  FAIL: no CAUTION before the curb line")
+        else:
+            passed.append(folder.name)
+            ahead = float(rows[line]["distance_from_first_m"]) - float(rows[k]["distance_from_first_m"])
+            print(f"  PASS: CAUTION came on {ahead:.2f} m before the curb line")
+    if passed or failed:
+        print(f"\nCAUTION before the curb line: {len(passed)} of {len(passed) + len(failed)} walks"
+              + (f". Failed: {', '.join(failed)}" if failed else ""))
+    if unscored:
+        print(f"\nNot scored (no photo before one marked is_curb_line = yes): {', '.join(unscored)}")
 
 
 if __name__ == "__main__":

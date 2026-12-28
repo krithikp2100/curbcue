@@ -19,7 +19,7 @@ import torch
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from estimate import load_net, load_walk, look, true_distances
+from estimate import curb_line, load_net, load_walk, look
 from generate import OTHER, ROAD, Mats, add_mesh, blob, box, quad, render, set_camera
 from model import H, W, read_ahead
 from pedestrians import GRID, road_bottom, visible_edge
@@ -44,7 +44,8 @@ def crowd(slope):
 
 def find_curb(net, device, folder, rows):
     """-> photo, pose and distance to the curb for every row, and how much the curb runs forward per metre to the right."""
-    truth = true_distances(rows)
+    line, at = curb_line(rows), [float(r["distance_from_first_m"]) for r in rows]
+    truth = None if line is None else [at[line] - x for x in at]
     trk, shots, best = EdgeTracker(float(rows[0]["camera_height"])), [], None
     for i, r in enumerate(rows):
         im, surface, edge, pose = look(net, device, folder, r)

@@ -12,6 +12,7 @@ uv run python estimate.py data/corner_G    # one walk
 uv run python estimate.py --pedestrians    # for walks with people in the way
 uv run python test_tracker.py              # logic checks
 uv run python test_pedestrians.py
+uv run python test_scoring.py
 ```
 Uses an NVIDIA GPU if there is one, otherwise the CPU.
 
@@ -42,8 +43,10 @@ One folder per walk, holding the photos and a `measurements.csv` with one row pe
 | `distance_from_first_m` | distance from where the walk started, metres |
 | `is_curb_line` | test data only: `yes` for the photo taken at the curb line, otherwise `no` |
 
-- `is_curb_line` is the ground truth. It is only used for scoring, never for estimating, and real input can leave it out.
-  With no `yes` in a walk, estimates are printed without a score.
+- `is_curb_line` is the only ground truth. It is used for scoring, never for estimating, and real input can leave it out.
+  A walk passes if `CAUTION` comes on in any photo before the marked one. With no `yes`, the walk is not scored.
+- The score does not check the distances. Each result also says how far before the line `CAUTION` came on, because an
+  alert that is always on would pass too.
 - Photos are processed in order of `distance_from_first_m`. In corners C to F, photo 1 was taken nearest the curb.
 - `photo`, `taken_at` and `roll_deg` are recorded but not used by the estimate.
 

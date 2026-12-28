@@ -1,4 +1,4 @@
 photo,file,taken_at,camera_height,pitch_deg,roll_deg,distance_m,distance_from_first_m,is_curb_line
-1,photo-001.jpg,2026-12-24T15:25:44.073Z,1.63,-14.45,-90.79,1.6423,3.2440,no
+1,photo-001.jpg,2026-12-24T15:25:44.073Z,1.63,-14.45,-90.79,1.6423,3.2440,yes
 2,photo-002.jpg,2026-12-24T15:25:47.396Z,1.63,-11.37,-92.15,1.6036,1.6036,no
 3,photo-003.jpg,2026-12-24T15:25:51.883Z,1.63,-15.38,-92.41,0.0000,0.0000,no
