@@ -50,6 +50,16 @@ be near but cannot be located. You choose the estimator; nothing switches betwee
 - After far sightings that disagree, it can hold on to a wrong line and give STOP too early. This happens in corner_G,
   about 4 m from where the walk ends, and depends on differences of 1-2 cm in the recorded movement.
 
+### Test photos with people
+`sim/add_people.py` renders 3D figures standing at the curb into a walk's photos: one person, a group of 5 and a crowd
+of 26. It needs an NVIDIA RTX GPU and the downloads described under Dataset generators.
+```
+uv run --group sim python sim/add_people.py data/corner_I
+uv run python estimate.py --pedestrians data/people/group/corner_I
+```
+Mark the photo at the curb with `is_curb_line` = `yes` first if you can: it gives scores, and places people more exactly
+in the last photos before the curb.
+
 ## Dataset generators
 Scripts in `sim/` render labelled street scenes with Blender. Run them from the project folder:
 ```

@@ -43,6 +43,23 @@ def true_distances(rows):
     return [marked[0] - a for a in at] if marked else None
 
 
+def load_net(device):
+    net = Net().to(device).eval()
+    net.load_state_dict(torch.load(HERE / "weights/best.pt", map_location=device)["model"])
+    return net
+
+
+def look(net, device, folder, r):
+    """One row -> photo, surface labels, edge labels, (camera height, tilt down in degrees, focal length in pixels)."""
+    im = ImageOps.exif_transpose(Image.open(folder / r["file"])).convert("RGB")
+    # 43.27 mm is the diagonal of a 35 mm frame; the photo is then scaled and centre-cropped to W x H
+    focal = FOCAL_35MM / 43.27 * np.hypot(*im.size) * max(W / im.width, H / im.height)
+    x = torch.from_numpy(np.array(ImageOps.fit(im, (W, H), Image.LANCZOS))).permute(2, 0, 1)
+    with torch.no_grad():
+        surface, edge = (p.argmax(1)[0].cpu().numpy() for p in net(x[None].to(device).float() / 255))
+    return im, surface, edge, (float(r["camera_height"]), -float(r["pitch_deg"]), focal)
+
+
 def estimate_walk(net, device, folder, rows, find_people=None):
     """find_people: a pedestrians.PeopleFinder, to use the pedestrian-aware estimator instead of the clear-view tracker."""
     height = float(rows[0]["camera_height"])
@@ -53,13 +70,8 @@ def estimate_walk(net, device, folder, rows, find_people=None):
         trk = EdgeTracker(height)
     out = []
     for i, r in enumerate(rows):
-        im = ImageOps.exif_transpose(Image.open(folder / r["file"])).convert("RGB")
-        # 43.27 mm is the diagonal of a 35 mm frame; the photo is then scaled and centre-cropped to W x H
-        focal = FOCAL_35MM / 43.27 * np.hypot(*im.size) * max(W / im.width, H / im.height)
-        x = torch.from_numpy(np.array(ImageOps.fit(im, (W, H), Image.LANCZOS))).permute(2, 0, 1)
-        with torch.no_grad():
-            surface, edge = (p.argmax(1)[0].cpu().numpy() for p in net(x[None].to(device).float() / 255))
-        moved, pose = float(r["distance_m"]) if i else 0., (float(r["camera_height"]), -float(r["pitch_deg"]), focal)
+        im, surface, edge, pose = look(net, device, folder, r)
+        moved = float(r["distance_m"]) if i else 0.
         if find_people:
             people = find_people(ImageOps.fit(im, find_people.SIZE, Image.LANCZOS))
             out.append(trk.update(moved, surface, people, *pose))
@@ -75,9 +87,7 @@ def main():
     args = ap.parse_args()
     walks = args.walks or sorted(p.parent for p in (HERE / "data").glob("*/measurements.csv"))
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    net = Net().to(device).eval()
-    net.load_state_dict(torch.load(HERE / "weights/best.pt", map_location=device)["model"])
-
+    net = load_net(device)
     find_people = None
     if args.pedestrians:
         from pedestrians import PeopleFinder

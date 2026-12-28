@@ -10,6 +10,7 @@ data/**/*.heic
 # downloaded textures and generated datasets
 data/assets/
 data/sim*/
+data/people/
 
 # papers: their figures contain test photos
 *.docx
