@@ -3,13 +3,13 @@
     find_people = PeopleFinder(device)
     trk = PedestrianTracker(camera_height)
     r = trk.update(moved_m, surface, find_people(photo), height, tilt_deg, focal)      # once per photo
-    r.distance, r.sigma, r.source, r.stop, r.blocked
+    r.distance, r.sigma, r.source
 
 1. People are detected, and pieces of the street edge touching them are ignored.
 2. The near edge of the road is kept as a line on the ground, moved closer by the distance walked, and corrected by the
    parts of the edge that are visible. A smooth curve through it gives the distance straight ahead.
-3. While the view is blocked, only sightings that clearly fit the remembered line are accepted. If the line is not
-   reliable, `blocked` warns that the edge may be near.
+3. While the view is blocked, only sightings that clearly fit the remembered line are accepted. With no line to
+   remember, no distance is given.
 """
 import math
 
@@ -109,15 +109,6 @@ def chain(parts):
     return out[::-1]
 
 
-def road_at_feet(has, low, rows):
-    """True if the near road edge, straight ahead, is at or below the closest visible ground."""
-    ch = chain(pieces(has, low))
-    if not ch or not len(rows):
-        return False
-    x, y = (np.concatenate([f[i] for f in ch]) for i in (0, 1))
-    return x[0] <= W // 2 <= x[-1] and np.interp(W // 2, x, y) >= rows[0] - 2
-
-
 def visible_edge(has, low, people, height, tilt_deg, focal):
     """Distance to the near road edge at each GRID position; nan where it is not visible or a person is in the way."""
     grown = cv2.dilate(people.astype(np.uint8), np.ones((9, 9), np.uint8))
@@ -160,11 +151,8 @@ def fit(line):
 
 
 class PedestrianTracker:
-    def __init__(self, camera_height, stop_m=1.2, near_m=3.5, block_m=2.5):
-        self.h, self.stop_m, self.near_m = camera_height, stop_m, near_m
-        self.block_m = block_m           # something this close hides the path
-        self.travel, self.near_votes, self.direct = 0., 0, False
-        self.stopped_at = self.blocked_at = None
+    def __init__(self, camera_height, near_m=3.5):
+        self.h, self.near_m = camera_height, near_m
         self.reset()
 
     def reset(self):
@@ -177,7 +165,6 @@ class PedestrianTracker:
     def update(self, moved_m, surface, people, height, tilt_deg, focal):
         t, v = ray_pixels(height, tilt_deg, focal)
         blind = float(t[0]) if len(t) else 0.
-        self.travel += moved_m
         ground = np.where(people, 0, surface)                        # 0 is anything that is not ground
         hidden = np.mean([ground[v, W // 2 + d] == 0 for d in STRIP], 0)
         has, low = road_bottom(surface)
@@ -187,32 +174,10 @@ class PedestrianTracker:
         curve = None if self.line is None else fit(self.line)
         upto = None if curve is None else curve[MID] - moved_m
         k = t <= (upto if upto is not None and upto > blind + .5 else 6)
-        d, sg, source, stop = self._move_line(moved_m, seen, blind, float(hidden[k].mean()) if k.any() else 0., float(people.mean()))
-
-        # closest place where the path stops being visible ground
-        near = np.where((np.convolve(hidden, np.ones(9) / 9, "same") > .4) & (t < 6))[0] if len(t) else []
-        block = float(t[near[0]]) if len(near) else None
-        if self.line is None:
-            self.direct = False
-        elif source == "seen" and not self.block:
-            self.direct = True                                       # the edge was once seen straight ahead, not only beside people
-        if block is None and road_at_feet(has, low, v):              # clear view, and already road at the feet
-            self.near_votes += 1
-            stop = stop or d is None or d < blind + max(.5, 2 * sg) or self.near_votes > 1
-        else:
-            self.near_votes = 0
-        if stop:
-            self.stopped_at = self.travel
-        stop = self.stopped_at is not None and self.travel - self.stopped_at < 3      # the stop signal stays on for 3 m
-        sure = d is not None and self.direct and sg < .5
-        if block is not None and block < self.block_m and not sure:
-            self.blocked_at = self.travel
-        warn = not stop and not sure and self.blocked_at is not None and self.travel - self.blocked_at < 1
-        state = "at_edge" if stop else "none" if d is None else "passed" if d < -.3 else "ahead"
-        return Reading(state, d, sg, source, stop, warn)
+        return Reading(*self._move_line(moved_m, seen, blind, float(hidden[k].mean()) if k.any() else 0., float(people.mean())))
 
     def _move_line(self, moved_m, seen, blind, hidden, people_share):
-        """Move the remembered line, then correct it with what is visible -> (distance, sigma, source, stop)."""
+        """Move the remembered line, then correct it with what is visible -> (distance, sigma, source)."""
         self.block = hidden > .3 or (self.block and people_share > .1)
         if self.line is not None:
             self.line = self.line - moved_m
@@ -251,8 +216,8 @@ class PedestrianTracker:
                     self.line, self.sg, self.best, self.rival, source = seen.copy(), sg, sg, [], "seen"
         curve = None if self.line is None else fit(self.line)
         if curve is None:
-            return None, None, None, False
+            return None, None, None
         z, sg = float(curve[MID]), self.sg
         if source == "seen" and z > self.near_m:                     # far and visible: this photo's own reading
             z, sg = d, self.sight_sigma(d)
-        return z, sg, source, z - sg <= self.stop_m
+        return z, sg, source

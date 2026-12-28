@@ -40,9 +40,7 @@ def walk(half_width=0, start=8.):
 for name, half in (("clear view", 0), ("one person at the curb", .25)):
     o = walk(half)
     assert all(r.distance is not None and abs(r.distance - d) < .3 for d, r in o), [(d, r.distance) for d, r in o]
-    assert o[-1][1].stop and not any(r.stop for d, r in o if d > 2)
-    print(f"ok  {name}: counts down to the curb and stops there")
+    print(f"ok  {name}: counts down to the curb")
 o = walk(8)
 assert all(r.distance is None for d, r in o if d > 1)
-assert all(r.blocked or r.stop for d, r in o if 1 < d < 2.5)
-print("ok  fully blocked view: warns, and gives no made-up distance")
+print("ok  fully blocked view: gives no made-up distance")

@@ -2,7 +2,7 @@
 
     trk = EdgeTracker(camera_height)
     r = trk.update(moved_m, state, dist, blind_m)      # once per photo; state, dist, blind_m come from model.read_ahead
-    r.distance, r.sigma, r.source, r.stop
+    r.distance, r.sigma, r.source
 """
 import math
 from dataclasses import dataclass
@@ -12,33 +12,15 @@ import numpy as np
 
 @dataclass
 class Reading:
-    state: str                 # none | ahead | at_edge | passed
     distance: float | None     # metres to the edge; None if unknown; negative once past it
     sigma: float | None        # expected error (1 standard deviation), metres
     source: str | None         # seen | remembered | beside (seen only to the side of the path; pedestrians.py)
-    stop: bool                 # tell the person they have reached the edge
-    blocked: bool = False      # view blocked, the edge may be near (pedestrians.py only)
-
-
-CAUTION_M, APPROACHING_M = 3., 8.
-
-
-def alert(r, seen_before):
-    """The label for one Reading. seen_before: a distance was given for this or an earlier photo of the walk."""
-    d = r.distance
-    if r.stop or (d is not None and d <= CAUTION_M):      # r.stop also covers road at the feet with no known distance
-        return "CAUTION"
-    if r.blocked:                                         # the curb may be near, and any distance is unreliable
-        return "VIEW BLOCKED"
-    if not seen_before:
-        return "NOT SURE"
-    return "APPROACHING" if d is not None and d <= APPROACHING_M else ""
 
 
 class EdgeTracker:
-    def __init__(self, camera_height, tilt_err_deg=.8, base_err=.08, drift=.02, stop_m=1.2, keep=60, memory_m=3.5):
+    def __init__(self, camera_height, tilt_err_deg=.8, base_err=.08, drift=.02, keep=60, memory_m=3.5):
         self.h, self.tilt, self.base = camera_height, math.radians(tilt_err_deg), base_err
-        self.drift, self.stop_m, self.keep = drift, stop_m, keep
+        self.drift, self.keep = drift, keep
         self.memory_m = memory_m     # farther than this, report each image's own reading; memory is only collected
         self.reset()
 
@@ -106,12 +88,11 @@ class EdgeTracker:
             self.near_votes = 0
         est = self.estimate()
         if est is None:
-            return Reading("at_edge", None, None, "seen", True) if state == "at_edge" else Reading("none", None, None, None, False)
+            return Reading(None, None, None)
         d, sg = est
         # Far away: this image alone. Close (or about to lose sight of the edge): combine with memory.
         if d > max(self.memory_m, blind_m + .5):
             if state != "ahead" or dist is None:
-                return Reading("none", None, None, None, False)
+                return Reading(None, None, None)
             d, sg, seen = dist, self.sight_sigma(dist), True
-        return Reading("passed" if d < -.3 else "at_edge" if d <= self.stop_m else "ahead", d, sg,
-                       "seen" if seen else "remembered", d - sg <= self.stop_m)
+        return Reading(d, sg, "seen" if seen else "remembered")

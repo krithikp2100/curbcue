@@ -5,8 +5,7 @@
     python estimate.py --pedestrians         # for walks with people in the way
 
 A walk is a folder with photos and a measurements.csv (see README.md). If a photo is marked is_curb_line = yes,
-the walk is also scored: it passes if CAUTION comes on in a photo before that one. The mark is never used to make an
-estimate.
+each estimate is also compared with the logged distance to that photo. The mark is never used to make an estimate.
 """
 import argparse
 import csv
@@ -17,10 +16,11 @@ import torch
 from PIL import Image, ImageOps
 
 from model import H, W, Net, read_ahead
-from tracker import EdgeTracker, alert
+from tracker import EdgeTracker
 
 HERE = Path(__file__).parent
 FOCAL_35MM = 26        # main phone camera, 35 mm equivalent; the photos do not record it
+NEAR_M, CLOSE_M = 8., .5    # the summary covers photos nearer than NEAR_M and counts errors up to CLOSE_M
 NEEDED = ("file", "camera_height", "pitch_deg", "distance_m", "distance_from_first_m")
 
 
@@ -43,10 +43,11 @@ def curb_line(rows):
     return marked[0] if marked else None
 
 
-def first_caution(alerts, line):
-    """Index of the first photo with CAUTION before the curb-line photo, or None. CAUTION at the line is too late, and
-    VIEW BLOCKED does not count."""
-    return next((i for i, a in enumerate(alerts[:line]) if a == "CAUTION"), None)
+def measured(rows):
+    """Logged distance from each photo to the curb-line photo, metres. None for every photo if none is marked."""
+    line = curb_line(rows)
+    at = [float(r["distance_from_first_m"]) for r in rows]
+    return [None if line is None else at[line] - a for a in at]
 
 
 def load_net(device):
@@ -99,38 +100,27 @@ def main():
         from pedestrians import PeopleFinder
         find_people = PeopleFinder(device)
 
-    passed, failed, unscored, blocked_total, before_total = [], [], [], 0, 0
+    errors, near, unmarked = [], 0, []
     for folder in walks:
         rows = load_walk(folder)
-        line = curb_line(rows)
-        print(f"\n{folder.name}\n  {'photo':14s} {'estimate':>9s} {'+-':>5s}  {'source':10s} alert")
-        seen, alerts = False, []
-        for i, (r, o) in enumerate(zip(rows, estimate_walk(net, device, folder, rows, find_people))):
+        truth = measured(rows)
+        print(f"\n{folder.name}\n  {'photo':14s} {'estimate':>9s} {'+-':>5s}  {'source':10s} {'measured':>9s} {'error':>7s}")
+        for r, o, m in zip(rows, estimate_walk(net, device, folder, rows, find_people), truth):
             known = o.distance is not None
-            seen = seen or known
-            alerts.append(alert(o, seen))
             text = f"  {r['file']:14s} " + (f"{o.distance:7.2f} m {o.sigma:5.2f}" if known else f"{'-':>9s} {'-':>5s}")
-            print(text + f"  {o.source or '-':10s} {alerts[-1]:12s}" + ("  <- curb line" if i == line else ""))
-        if not line:                    # no mark, or the walk starts at the line and there is nothing before it
-            unscored.append(folder.name)
-            continue
-        blocked = alerts[:line].count("VIEW BLOCKED")
-        blocked_total, before_total = blocked_total + blocked, before_total + line
-        note = f"; VIEW BLOCKED in {blocked} of {line} photos before it" if blocked else ""
-        k = first_caution(alerts, line)
-        if k is None:
-            failed.append(folder.name)
-            print(f"  FAIL: no CAUTION before the curb line{note}")
-        else:
-            passed.append(folder.name)
-            ahead = float(rows[line]["distance_from_first_m"]) - float(rows[k]["distance_from_first_m"])
-            print(f"  PASS: CAUTION came on {ahead:.2f} m before the curb line{note}")
-    if passed or failed:
-        print(f"\nCAUTION before the curb line: {len(passed)} of {len(passed) + len(failed)} walks"
-              + (f". Failed: {', '.join(failed)}" if failed else ""))
-        print(f"VIEW BLOCKED: {blocked_total} of {before_total} photos before the curb line")
-    if unscored:
-        print(f"\nNot scored (no photo before one marked is_curb_line = yes): {', '.join(unscored)}")
+            text += f"  {o.source or '-':10s} " + (f"{'-':>9s}" if m is None else f"{m:7.2f} m")
+            print(text + (f" {o.distance - m:+7.2f}" if known and m is not None else f" {'-':>7s}"))
+            if m is not None and m < NEAR_M:
+                near += 1
+                errors += [abs(o.distance - m)] if known else []
+        if truth[0] is None:
+            unmarked.append(folder.name)
+    if near:
+        print(f"\nPhotos less than {NEAR_M:g} m from the curb line: {near}. Gave a distance: {len(errors)}. "
+              f"Within {CLOSE_M:g} m: {sum(e <= CLOSE_M for e in errors)}"
+              + (f". Median error: {np.median(errors):.2f} m" if errors else ""))
+    if unmarked:
+        print(f"\nNot compared (no photo marked is_curb_line = yes): {', '.join(unmarked)}")
 
 
 if __name__ == "__main__":

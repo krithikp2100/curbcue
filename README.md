@@ -1,6 +1,6 @@
 # CurbCue
 
-Estimates the distance to the curb from photos taken while walking towards it, and warns as it gets close.
+Estimates the distance to the curb from photos taken while walking towards it.
 It finds the street edge, with or without a crosswalk. It does not detect crosswalks or traffic.
 This is a research prototype: do not rely on it for safety.
 
@@ -15,17 +15,6 @@ uv run python test_pedestrians.py
 uv run python test_scoring.py
 ```
 Uses an NVIDIA GPU if there is one, otherwise the CPU.
-
-## Alerts
-| Label | When |
-|---|---|
-| `APPROACHING` | the curb is more than 3 m and up to 8 m away |
-| `CAUTION` | the curb is within 3 m or already passed, or there is road at the walker's feet |
-| `NOT SURE` | the curb has not been seen yet on this walk |
-| `VIEW BLOCKED` | with `--pedestrians`: people hide the path and the curb may be near |
-
-There is no label beyond 8 m, or when a curb seen earlier is lost from view while still far away.
-There is no separate signal for reaching the curb. The limits are set at the top of the alert code in `tracker.py`.
 
 ## Input
 The test photos are not in this repository. Put a walk's photos next to its `measurements.csv` before running.
@@ -43,11 +32,9 @@ One folder per walk, holding the photos and a `measurements.csv` with one row pe
 | `distance_from_first_m` | distance from where the walk started, metres |
 | `is_curb_line` | test data only: `yes` for the photo taken at the curb line, otherwise `no` |
 
-- `is_curb_line` is the only ground truth. It is used for scoring, never for estimating, and real input can leave it out.
-  A walk passes if `CAUTION` comes on in any photo before the marked one. `VIEW BLOCKED` does not count as a pass; the
-  number of photos with it is printed. With no `yes`, the walk is not scored.
-- The score does not check the distances. Each result also says how far before the line `CAUTION` came on, because an
-  alert that is always on would pass too.
+- `is_curb_line` marks the photo where the distance to the curb is 0. It is used to check the estimates, never to make
+  them, and real input can leave it out. Each estimate is compared with the logged distance to that photo.
+- That distance comes from the same motion log the estimate uses, so errors in the log stay partly hidden.
 - Photos are processed in order of `distance_from_first_m`. In corners C to F, photo 1 was taken nearest the curb.
 - `photo`, `taken_at` and `roll_deg` are recorded but not used by the estimate.
 
@@ -58,8 +45,8 @@ One folder per walk, holding the photos and a `measurements.csv` with one row pe
 
 ## People in the way
 `--pedestrians` switches to a second estimator (`pedestrians.py`). It detects people, ignores edges touching them, and
-keeps the curb as a line on the ground that moves closer as the walker does. It prints `VIEW BLOCKED` when the curb may
-be near but cannot be located. You choose the estimator; nothing switches between them automatically.
+keeps the curb as a line on the ground that moves closer as the walker does. It gives no
+distance when it cannot locate the curb, so no distance does not mean that no curb is near. You choose the estimator; nothing switches between them automatically.
 - The first run downloads two pretrained detectors, about 430 MB. They are too heavy for a phone.
 - It was tested with rendered people added to photos, not with real people at the curb. Dense crowds are unsolved.
 - After far sightings that disagree, it can hold on to a wrong line and read several metres short. This happens in corner_G,
@@ -72,7 +59,7 @@ of 26. It needs an NVIDIA RTX GPU and the downloads described under Dataset gene
 uv run --group sim python sim/add_people.py data/corner_I
 uv run python estimate.py --pedestrians data/people/group/corner_I
 ```
-Mark the photo at the curb with `is_curb_line` = `yes` first if you can: it gives scores, and places people more exactly
+Mark the photo at the curb with `is_curb_line` = `yes` first if you can: it lets the estimates be checked, and places people more exactly
 in the last photos before the curb.
 
 ## Dataset generators
