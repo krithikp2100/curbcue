@@ -83,7 +83,15 @@ uv run --group sim python sim/preview.py data/sim_v2/train preview.png 12       
 Each scene is fixed by its seed, so train, validation and test sets must not share seeds. The current weights were
 trained on `generate_v2.py` scenes: train 20000-20199, validation 20200-20224, test 20225-20249.
 `generate.py` is the simpler first version, and `generate_v2.py` imports from it. Textures and skies are CC0, from
-polyhaven.com. The training script is not included.
+polyhaven.com.
+
+## Training
+After generating a train and a validation set (the current weights used 200 and 25 scenes):
+```
+uv run python train.py --train data/sim_v2/train --val data/sim_v2/val --out runs/new
+```
+Needs an NVIDIA GPU. It starts from ImageNet weights, downloaded on the first run (about 21 MB), and keeps the epoch
+with the best validation score in `runs/new/best.pt`. Copy that file to `weights/best.pt` to use it.
 
 ## Limits
 - The ground is assumed level, so distances read short on a downhill approach, mostly beyond 8 m.

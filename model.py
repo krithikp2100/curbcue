@@ -5,7 +5,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torchvision.models import mobilenet_v3_large
+from torchvision.models import MobileNet_V3_Large_Weights, mobilenet_v3_large
 
 W, H = 384, 512
 SURFACES = ["other", "sidewalk", "curb", "curb_ramp", "road", "crosswalk", "tactile"]
@@ -16,9 +16,9 @@ STREET = (4, 5)
 class Net(nn.Module):
     """MobileNetV3-Large encoder + light U-Net decoder; outputs surface and street-edge scores per pixel."""
 
-    def __init__(self):
+    def __init__(self, pretrained=False):         # pretrained: start training from ImageNet weights
         super().__init__()
-        self.enc = mobilenet_v3_large(weights=None).features
+        self.enc = mobilenet_v3_large(weights=MobileNet_V3_Large_Weights.DEFAULT if pretrained else None).features
         self.taps = [1, 3, 6, 12, 16]             # strides 2, 4, 8, 16, 32
         chans, dec = [16, 24, 40, 112, 960], [24, 32, 64, 96, 128]
         self.lat = nn.ModuleList(nn.Conv2d(c, d, 1) for c, d in zip(chans, dec))

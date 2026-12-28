@@ -12,5 +12,9 @@ data/assets/
 data/sim*/
 data/people/
 
-# papers: their figures contain test photos
+# papers and their source files: the figures contain test photos
 *.docx
+/paper/
+
+# training output
+/runs/
