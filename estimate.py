@@ -20,7 +20,7 @@ from tracker import EdgeTracker
 
 HERE = Path(__file__).parent
 FOCAL_35MM = 26        # main phone camera, 35 mm equivalent; the photos do not record it
-NEAR_M, CLOSE_M = 8., .5    # the summary covers photos nearer than NEAR_M and counts errors up to CLOSE_M
+SHORT_M = 4.           # the summary separates photos taken nearer than this from the rest
 NEEDED = ("file", "camera_height", "pitch_deg", "distance_m", "distance_from_first_m")
 
 
@@ -100,7 +100,7 @@ def main():
         from pedestrians import PeopleFinder
         find_people = PeopleFinder(device)
 
-    errors, near, unmarked = [], 0, []
+    checked, unmarked = [], []
     for folder in walks:
         rows = load_walk(folder)
         truth = measured(rows)
@@ -110,15 +110,17 @@ def main():
             text = f"  {r['file']:14s} " + (f"{o.distance:7.2f} m {o.sigma:5.2f}" if known else f"{'-':>9s} {'-':>5s}")
             text += f"  {o.source or '-':10s} " + (f"{'-':>9s}" if m is None else f"{m:7.2f} m")
             print(text + (f" {o.distance - m:+7.2f}" if known and m is not None else f" {'-':>7s}"))
-            if m is not None and m < NEAR_M:
-                near += 1
-                errors += [abs(o.distance - m)] if known else []
+            if m is not None:
+                checked.append((m, abs(o.distance - m) if known else None))
         if truth[0] is None:
             unmarked.append(folder.name)
-    if near:
-        print(f"\nPhotos less than {NEAR_M:g} m from the curb line: {near}. Gave a distance: {len(errors)}. "
-              f"Within {CLOSE_M:g} m: {sum(e <= CLOSE_M for e in errors)}"
-              + (f". Median error: {np.median(errors):.2f} m" if errors else ""))
+    if checked:
+        print(f"\n{'range':22s} {'gave a distance':>15s} {'median error':>13s} {'worst error':>12s}")
+        for name, group in ((f"short (under {SHORT_M:g} m)", [e for m, e in checked if m < SHORT_M]),
+                            (f"long ({SHORT_M:g} m or more)", [e for m, e in checked if m >= SHORT_M])):
+            e = [x for x in group if x is not None]
+            print(f"{name:22s} {f'{len(e)} of {len(group)}':>15s} "
+                  + (f"{np.median(e):11.2f} m {max(e):10.2f} m" if e else f"{'-':>13s} {'-':>12s}"))
     if unmarked:
         print(f"\nNot compared (no photo marked is_curb_line = yes): {', '.join(unmarked)}")
 
